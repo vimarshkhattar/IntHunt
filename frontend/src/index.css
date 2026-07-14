@@ -1,0 +1,252 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  background: #0f172a;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at top left, rgba(251, 191, 36, 0.12), transparent 32rem),
+    linear-gradient(135deg, #111827 0%, #182033 48%, #101827 100%);
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button,
+a,
+label {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:active,
+a:active,
+label:active {
+  filter: brightness(1.08);
+}
+
+.animated-shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(115deg, transparent 0%, rgba(45, 212, 191, 0.08) 42%, transparent 62%),
+    linear-gradient(245deg, transparent 0%, rgba(125, 211, 252, 0.08) 40%, transparent 58%);
+  opacity: 0.72;
+  animation: light-sweep 11s ease-in-out infinite alternate;
+}
+
+.theme-dashboard {
+  background:
+    radial-gradient(circle at 10% 12%, rgba(45, 212, 191, 0.18), transparent 28rem),
+    radial-gradient(circle at 88% 18%, rgba(14, 165, 233, 0.16), transparent 30rem),
+    linear-gradient(135deg, #111827 0%, #172033 48%, #0f172a 100%);
+}
+
+.theme-workflow {
+  background:
+    radial-gradient(circle at 8% 18%, rgba(251, 191, 36, 0.22), transparent 30rem),
+    radial-gradient(circle at 86% 22%, rgba(20, 184, 166, 0.18), transparent 28rem),
+    linear-gradient(135deg, #1f1b14 0%, #1f2937 52%, #111827 100%);
+}
+
+.theme-role-search {
+  background:
+    radial-gradient(circle at 15% 14%, rgba(96, 165, 250, 0.24), transparent 30rem),
+    radial-gradient(circle at 88% 20%, rgba(168, 85, 247, 0.16), transparent 30rem),
+    linear-gradient(135deg, #10172a 0%, #172554 50%, #111827 100%);
+}
+
+.theme-resume {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(52, 211, 153, 0.2), transparent 28rem),
+    radial-gradient(circle at 86% 16%, rgba(244, 114, 182, 0.15), transparent 30rem),
+    linear-gradient(135deg, #10201c 0%, #1f2937 48%, #111827 100%);
+}
+
+.theme-interview {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(251, 113, 133, 0.18), transparent 30rem),
+    radial-gradient(circle at 86% 16%, rgba(129, 140, 248, 0.2), transparent 30rem),
+    linear-gradient(135deg, #1f1723 0%, #1e1b4b 52%, #111827 100%);
+}
+
+.ambient-grid {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.23;
+  background-image:
+    linear-gradient(rgba(125, 211, 252, 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(45, 212, 191, 0.11) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: linear-gradient(to bottom, black, transparent 82%);
+  animation: grid-drift 22s linear infinite;
+}
+
+.dashboard-card {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.dashboard-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(45, 212, 191, 0.28);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+}
+
+.tab-button {
+  position: relative;
+  overflow: hidden;
+}
+
+.tab-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at top left, rgba(255, 255, 255, 0.14), transparent 55%);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.tab-button:hover::before,
+.active-tab::before {
+  opacity: 1;
+}
+
+.info-page {
+  background:
+    linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(15, 23, 42, 0.7)),
+    radial-gradient(circle at top right, rgba(255, 255, 255, 0.08), transparent 24rem);
+}
+
+.motion-panel {
+  position: relative;
+  overflow: hidden;
+}
+
+.motion-panel::after,
+.job-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.055) 45%, transparent 68%);
+  transform: translateX(-120%);
+  animation: panel-sheen 6.5s ease-in-out infinite;
+}
+
+.job-card:nth-child(2n)::after {
+  animation-delay: 1.5s;
+}
+
+.job-card:nth-child(3n)::after {
+  animation-delay: 2.8s;
+}
+
+.animate-rise {
+  animation: rise-in 520ms ease both;
+}
+
+.animate-float {
+  animation: float-soft 4.8s ease-in-out infinite;
+}
+
+.animate-pulse-soft {
+  animation: pulse-soft 2.4s ease-in-out infinite;
+}
+
+.chat-bubble {
+  animation: rise-in 260ms ease both;
+}
+
+.chat-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(125, 211, 252, 0.5) rgba(15, 23, 42, 0.8);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes float-soft {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes light-sweep {
+  from {
+    transform: translateX(-4%) translateY(-2%);
+    opacity: 0.46;
+  }
+
+  to {
+    transform: translateX(5%) translateY(2%);
+    opacity: 0.78;
+  }
+}
+
+@keyframes grid-drift {
+  from {
+    background-position: 0 0;
+  }
+
+  to {
+    background-position: 72px 72px;
+  }
+}
+
+@keyframes panel-sheen {
+  0%,
+  42% {
+    transform: translateX(-120%);
+  }
+
+  62%,
+  100% {
+    transform: translateX(120%);
+  }
+}
