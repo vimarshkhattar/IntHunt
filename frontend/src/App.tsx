@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 import {
   BadgeDollarSign,
   BriefcaseBusiness,
@@ -14,7 +14,10 @@ import {
   Send,
   Sparkles,
   Upload,
+  UserCircle,
 } from "lucide-react";
+import { Session } from "@supabase/supabase-js";
+import { isSupabaseConfigured, supabase } from "./supabaseClient";
 
 const API_BASE_URL = "http://127.0.0.1:8000";
 
@@ -79,6 +82,19 @@ const pageThemeClass: Record<PageId, string> = {
   interviewPrep: "theme-interview",
 };
 
+const countries = [
+  { code: "us", name: "United States" },
+  { code: "gb", name: "United Kingdom" },
+  { code: "ca", name: "Canada" },
+  { code: "au", name: "Australia" },
+  { code: "in", name: "India" },
+  { code: "de", name: "Germany" },
+  { code: "fr", name: "France" },
+  { code: "nl", name: "Netherlands" },
+  { code: "nz", name: "New Zealand" },
+  { code: "sg", name: "Singapore" },
+];
+
 function tabSubtitle(page: PageId) {
   const subtitles: Record<PageId, string> = {
     dashboard: "Search and apply",
@@ -99,7 +115,8 @@ function App() {
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [uploadStatus, setUploadStatus] = useState("");
   const [query, setQuery] = useState("software engineering");
-  const [location, setLocation] = useState("United States");
+  const [location, setLocation] = useState("New York");
+  const [country, setCountry] = useState("us");
   const [maxResults, setMaxResults] = useState(50);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [activeOutput, setActiveOutput] = useState<ActiveJobOutput | null>(null);
@@ -128,9 +145,60 @@ function App() {
   const [activeCoach, setActiveCoach] = useState<CoachSection | null>(null);
   const [isGeneratingQuestions, setIsGeneratingQuestions] = useState(false);
   const [busyAction, setBusyAction] = useState<BusyAction>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [showAuthModal, setShowAuthModal] = useState(() => {
+    if (!isSupabaseConfigured) {
+      return false;
+    }
+    return localStorage.getItem("internshipHunterAuthSkipped") !== "true";
+  });
 
   const hasResume = useMemo(() => uploadStatus.includes("successfully"), [uploadStatus]);
   const resumeStatusLabel = hasResume ? "Ready for matching" : resumeFile ? "Selected, not uploaded" : "Upload needed";
+  const isSignedIn = Boolean(session);
+
+  useEffect(() => {
+    if (!supabase) {
+      return;
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      if (data.session) {
+        setShowAuthModal(false);
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (nextSession) {
+        setShowAuthModal(false);
+      }
+    });
+
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  const openAuthModal = () => {
+    if (isSupabaseConfigured) {
+      setShowAuthModal(true);
+    }
+  };
+
+  const skipAuth = () => {
+    localStorage.setItem("internshipHunterAuthSkipped", "true");
+    setShowAuthModal(false);
+  };
+
+  const requireSignIn = (action: string) => {
+    if (isSignedIn) {
+      return true;
+    }
+
+    setError(`Please log in or sign up to ${action}. You can still explore the website and search internships as a guest.`);
+    openAuthModal();
+    return false;
+  };
 
   const navigateToPage = (page: PageId) => {
     setActivePage(page);
@@ -151,12 +219,21 @@ function App() {
   };
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (!requireSignIn("upload a resume")) {
+      event.target.value = "";
+      return;
+    }
+
     setError("");
     setUploadStatus("");
     setResumeFile(event.target.files?.[0] ?? null);
   };
 
   const handleUpload = async () => {
+    if (!requireSignIn("upload a resume")) {
+      return;
+    }
+
     if (!resumeFile) {
       setError("Choose a PDF resume before uploading.");
       return;
@@ -195,7 +272,7 @@ function App() {
     setActiveOutput(null);
 
     try {
-      const params = new URLSearchParams({ query, location, max_results: String(maxResults) });
+      const params = new URLSearchParams({ query, location, country, max_results: String(maxResults) });
       const response = await fetch(`${API_BASE_URL}/search-jobs?${params.toString()}`);
 
       if (!response.ok) {
@@ -213,6 +290,10 @@ function App() {
   };
 
   const matchJob = async (job: Job, index: number) => {
+    if (!requireSignIn("match this job")) {
+      return;
+    }
+
     setBusyAction({ type: "match", index });
     setError("");
 
@@ -237,6 +318,10 @@ function App() {
   };
 
   const generateCoverLetter = async (job: Job, index: number) => {
+    if (!requireSignIn("generate a cover letter")) {
+      return;
+    }
+
     setBusyAction({ type: "cover", index });
     setError("");
 
@@ -265,6 +350,10 @@ function App() {
     const message = coachInputs[section].trim();
 
     if (!message) {
+      return;
+    }
+
+    if (!requireSignIn("use the coach")) {
       return;
     }
 
@@ -302,6 +391,10 @@ function App() {
   };
 
   const generateInterviewQuestions = async () => {
+    if (!requireSignIn("generate interview questions")) {
+      return;
+    }
+
     setIsGeneratingQuestions(true);
     setError("");
 
@@ -330,6 +423,7 @@ function App() {
       className={`animated-shell ${pageThemeClass[activePage]} relative min-h-screen overflow-hidden px-4 py-6 text-slate-100 sm:px-6 lg:px-8`}
     >
       <div className="ambient-grid" />
+      {showAuthModal && !isSignedIn && <AuthControls variant="modal" session={session} onOpenModal={openAuthModal} onSkip={skipAuth} />}
       <div className="mx-auto flex max-w-7xl flex-col gap-6">
         <header className="animate-rise flex flex-col gap-4 border-b border-white/10 pb-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -344,11 +438,15 @@ function App() {
               Find internships, analyze fit, and prepare personalized applications faster.
             </p>
           </div>
-          <div className="rounded-lg border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-slate-300 shadow-glow">
-            Resume status:{" "}
-            <span className={hasResume ? "font-medium text-teal-200" : "font-medium text-amber-200"}>
-              {resumeStatusLabel}
-            </span>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center lg:flex-col lg:items-end xl:flex-row">
+            <div className="rounded-lg border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-slate-300 shadow-glow">
+              Resume status:{" "}
+              <span className={hasResume ? "font-medium text-teal-200" : "font-medium text-amber-200"}>
+                {resumeStatusLabel}
+              </span>
+            </div>
+
+            <AuthControls variant="header" session={session} onOpenModal={openAuthModal} />
           </div>
         </header>
 
@@ -441,18 +539,20 @@ function App() {
               <span className="text-sm font-medium text-white">
                 {resumeFile ? resumeFile.name : "Choose PDF resume"}
               </span>
-              <span className="mt-1 text-xs text-slate-400">Upload once, then match every internship.</span>
-              <input type="file" accept="application/pdf" className="hidden" onChange={handleFileChange} />
+              <span className="mt-1 text-xs text-slate-400">
+                {isSignedIn ? "Upload once, then match every internship." : "Log in to upload and match your resume."}
+              </span>
+              <input type="file" accept="application/pdf" className="hidden" onChange={handleFileChange} disabled={!isSignedIn} />
             </label>
 
             <button
               type="button"
               onClick={handleUpload}
-              disabled={isUploading}
+              disabled={isUploading || !isSignedIn}
               className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-teal-400 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:-translate-y-0.5 hover:bg-teal-300 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              {isUploading ? "Uploading resume" : "Upload Resume"}
+              {isUploading ? "Uploading resume" : isSignedIn ? "Upload Resume" : "Log in to Upload"}
             </button>
 
             {uploadStatus && (
@@ -476,7 +576,7 @@ function App() {
               </div>
             </div>
 
-            <div className="grid gap-3 md:grid-cols-[1fr_0.8fr_0.45fr_auto]">
+            <div className="grid gap-3 md:grid-cols-[1fr_0.75fr_0.65fr_0.42fr_auto]">
               <label className="block">
                 <span className="mb-2 block text-sm font-medium text-slate-300">Role</span>
                 <input
@@ -494,6 +594,20 @@ function App() {
                   className="w-full rounded-lg border border-white/10 bg-slate-900 px-4 py-3 text-white outline-none transition placeholder:text-slate-500 focus:border-teal-300"
                   placeholder="Remote, New York, Boston"
                 />
+              </label>
+              <label className="block">
+                <span className="mb-2 block text-sm font-medium text-slate-300">Country</span>
+                <select
+                  value={country}
+                  onChange={(event) => setCountry(event.target.value)}
+                  className="w-full rounded-lg border border-white/10 bg-slate-900 px-4 py-3 text-white outline-none transition focus:border-teal-300"
+                >
+                  {countries.map((option) => (
+                    <option key={option.code} value={option.code}>
+                      {option.name}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="block">
                 <span className="mb-2 block text-sm font-medium text-slate-300">Results</span>
@@ -588,7 +702,7 @@ function App() {
                     <button
                       type="button"
                       onClick={() => matchJob(job, index)}
-                      disabled={!!busyAction}
+                      disabled={!!busyAction || !isSignedIn}
                       className="inline-flex items-center justify-center gap-2 rounded-lg bg-teal-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:-translate-y-0.5 hover:bg-teal-300 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {busyAction?.type === "match" && busyAction.index === index ? (
@@ -596,12 +710,12 @@ function App() {
                       ) : (
                         <Sparkles className="h-4 w-4" />
                       )}
-                      Match This Job
+                      {isSignedIn ? "Match This Job" : "Log in to Match"}
                     </button>
                     <button
                       type="button"
                       onClick={() => generateCoverLetter(job, index)}
-                      disabled={!!busyAction}
+                      disabled={!!busyAction || !isSignedIn}
                       className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:border-cyan-300/60 hover:bg-cyan-300/10 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {busyAction?.type === "cover" && busyAction.index === index ? (
@@ -609,7 +723,7 @@ function App() {
                       ) : (
                         <FileText className="h-4 w-4" />
                       )}
-                      Generate Cover Letter
+                      {isSignedIn ? "Generate Cover Letter" : "Log in for Cover Letter"}
                     </button>
                   </div>
                 </article>
@@ -710,6 +824,245 @@ function App() {
         )}
       </div>
     </main>
+  );
+}
+
+
+function AuthControls({
+  variant,
+  session,
+  onOpenModal,
+  onSkip,
+}: {
+  variant: "header" | "modal";
+  session: Session | null;
+  onOpenModal: () => void;
+  onSkip?: () => void;
+}) {
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authMessage, setAuthMessage] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [isAuthBusy, setIsAuthBusy] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  const validateAuthForm = () => {
+    if (!authEmail.trim() || !authPassword) {
+      setAuthError("Enter an email and password first.");
+      return false;
+    }
+
+    if (authPassword.length < 6) {
+      setAuthError("Password should be at least 6 characters.");
+      return false;
+    }
+
+    return true;
+  };
+
+  const signUpWithEmail = async () => {
+    if (!supabase || !validateAuthForm()) {
+      return;
+    }
+
+    setIsAuthBusy(true);
+    setAuthError("");
+    setAuthMessage("");
+    const { error } = await supabase.auth.signUp({
+      email: authEmail.trim(),
+      password: authPassword,
+    });
+
+    if (error) {
+      setAuthError(error.message);
+    } else {
+      setAuthMessage("Account created. Check your email if confirmation is required.");
+    }
+    setIsAuthBusy(false);
+  };
+
+  const logInWithEmail = async () => {
+    if (!supabase || !validateAuthForm()) {
+      return;
+    }
+
+    setIsAuthBusy(true);
+    setAuthError("");
+    setAuthMessage("");
+    const { error } = await supabase.auth.signInWithPassword({
+      email: authEmail.trim(),
+      password: authPassword,
+    });
+
+    if (error) {
+      setAuthError(error.message);
+    }
+    setIsAuthBusy(false);
+  };
+
+  const signOut = async () => {
+    if (!supabase) {
+      return;
+    }
+
+    setAuthError("");
+    setAuthMessage("");
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setAuthError(error.message);
+    }
+    setIsMenuOpen(false);
+  };
+
+  if (!isSupabaseConfigured) {
+    if (variant === "modal") {
+      return null;
+    }
+
+    return (
+      <div className="rounded-lg border border-amber-300/30 bg-amber-300/10 px-4 py-3 text-sm text-amber-100 shadow-glow">
+        Add <span className="font-semibold">VITE_SUPABASE_URL</span> and{" "}
+        <span className="font-semibold">VITE_SUPABASE_ANON_KEY</span> to enable email login.
+      </div>
+    );
+  }
+
+  if (variant === "modal" && session) {
+    return null;
+  }
+
+  if (variant === "modal") {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm">
+        <div className="animate-rise w-full max-w-md rounded-lg border border-teal-300/20 bg-slate-950 p-6 shadow-2xl shadow-teal-950/40">
+          <div className="mb-5">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-teal-300/20 bg-teal-300/10 px-3 py-1 text-sm font-medium text-teal-100">
+              <Sparkles className="h-4 w-4" />
+              Welcome
+            </div>
+            <h2 className="text-2xl font-semibold text-white">Sign in to Internship Hunter Agent</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-300">
+              Create an account or log in to upload your resume, match jobs, and generate application materials.
+            </p>
+          </div>
+          <AuthForm
+            authEmail={authEmail}
+            authPassword={authPassword}
+            authMessage={authMessage}
+            authError={authError}
+            isAuthBusy={isAuthBusy}
+            setAuthEmail={setAuthEmail}
+            setAuthPassword={setAuthPassword}
+            logInWithEmail={logInWithEmail}
+            signUpWithEmail={signUpWithEmail}
+            layout="modal"
+          />
+          <button
+            type="button"
+            onClick={onSkip}
+            className="mt-4 w-full rounded-lg border border-white/10 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:-translate-y-0.5 hover:border-teal-300/40 hover:bg-white/[0.06]"
+          >
+            Skip for now and explore
+          </button>
+          <p className="mt-3 text-center text-xs leading-5 text-slate-500">
+            Guests can browse tabs and search internships. Resume upload, matching, cover letters, and coaches require login.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => (session ? setIsMenuOpen((current) => !current) : onOpenModal())}
+        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-100 shadow-glow transition hover:-translate-y-0.5 hover:border-teal-300/50 hover:bg-white/[0.08]"
+        aria-label={session ? "Account settings" : "Log in or sign up"}
+        title={session ? "Account settings" : "Log in or sign up"}
+      >
+        <UserCircle className="h-6 w-6" />
+      </button>
+
+      {session && isMenuOpen && (
+        <div className="absolute right-0 z-40 mt-3 w-72 rounded-lg border border-white/10 bg-slate-950 p-4 shadow-2xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Account</p>
+          <p className="mt-2 truncate text-sm font-medium text-slate-100">{session.user.email || "Signed in"}</p>
+          <button
+            type="button"
+            onClick={signOut}
+            className="mt-4 w-full rounded-lg border border-white/10 px-3 py-2 text-sm font-semibold text-slate-100 transition hover:-translate-y-0.5 hover:border-teal-300/40 hover:bg-white/[0.06]"
+          >
+            Sign Out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AuthForm({
+  authEmail,
+  authPassword,
+  authMessage,
+  authError,
+  isAuthBusy,
+  setAuthEmail,
+  setAuthPassword,
+  logInWithEmail,
+  signUpWithEmail,
+  layout,
+}: {
+  authEmail: string;
+  authPassword: string;
+  authMessage: string;
+  authError: string;
+  isAuthBusy: boolean;
+  setAuthEmail: (value: string) => void;
+  setAuthPassword: (value: string) => void;
+  logInWithEmail: () => void;
+  signUpWithEmail: () => void;
+  layout: "header" | "modal";
+}) {
+  const isModal = layout === "modal";
+
+  return (
+    <div>
+      <div className={isModal ? "grid gap-3" : "grid gap-2 sm:grid-cols-[1fr_0.85fr_auto_auto] sm:items-center"}>
+        <input
+          type="email"
+          value={authEmail}
+          onChange={(event) => setAuthEmail(event.target.value)}
+          className="rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-teal-300"
+          placeholder="Email"
+        />
+        <input
+          type="password"
+          value={authPassword}
+          onChange={(event) => setAuthPassword(event.target.value)}
+          className="rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-teal-300"
+          placeholder="Password"
+        />
+        <button
+          type="button"
+          onClick={logInWithEmail}
+          disabled={isAuthBusy}
+          className="rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:-translate-y-0.5 hover:border-teal-300/40 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          Log In
+        </button>
+        <button
+          type="button"
+          onClick={signUpWithEmail}
+          disabled={isAuthBusy}
+          className="rounded-lg bg-teal-300 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:-translate-y-0.5 hover:bg-teal-200 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          Sign Up
+        </button>
+      </div>
+      {authMessage && <p className="mt-2 max-w-lg text-xs text-teal-100">{authMessage}</p>}
+      {authError && <p className="mt-2 max-w-lg text-xs text-red-200">{authError}</p>}
+    </div>
   );
 }
 

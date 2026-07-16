@@ -18,8 +18,31 @@ APP_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = APP_DIR / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 
-OPENAI_MODEL = "gpt-4.1-mini"
-ADZUNA_COUNTRY = "us"
+GROQ_MODEL = "llama-3.3-70b-versatile"
+ADZUNA_COUNTRIES = {
+    "us": "United States",
+    "gb": "United Kingdom",
+    "ca": "Canada",
+    "au": "Australia",
+    "in": "India",
+    "de": "Germany",
+    "fr": "France",
+    "nl": "Netherlands",
+    "nz": "New Zealand",
+    "sg": "Singapore",
+}
+ADZUNA_CURRENCIES = {
+    "us": "$",
+    "gb": "£",
+    "ca": "C$",
+    "au": "A$",
+    "in": "₹",
+    "de": "€",
+    "fr": "€",
+    "nl": "€",
+    "nz": "NZ$",
+    "sg": "S$",
+}
 FAMOUS_COMPANIES = [
     "google",
     "microsoft",
@@ -131,20 +154,21 @@ def extract_pdf_text(pdf_path: Path) -> str:
     return extracted_text
 
 
-def normalize_adzuna_job(job: dict[str, Any]) -> dict[str, Any]:
+def normalize_adzuna_job(job: dict[str, Any], country_code: str) -> dict[str, Any]:
     location = job.get("location") or {}
     company = job.get("company") or {}
     area = location.get("area") or []
     salary_min = job.get("salary_min")
     salary_max = job.get("salary_max")
     salary_display = ""
+    currency_symbol = ADZUNA_CURRENCIES.get(country_code, "")
 
     if salary_min and salary_max:
-        salary_display = f"${int(salary_min):,} - ${int(salary_max):,}"
+        salary_display = f"{currency_symbol}{int(salary_min):,} - {currency_symbol}{int(salary_max):,}"
     elif salary_max:
-        salary_display = f"Up to ${int(salary_max):,}"
+        salary_display = f"Up to {currency_symbol}{int(salary_max):,}"
     elif salary_min:
-        salary_display = f"From ${int(salary_min):,}"
+        salary_display = f"From {currency_symbol}{int(salary_min):,}"
 
     return {
         "title": job.get("title") or "Untitled internship",
@@ -200,12 +224,15 @@ def mark_featured_jobs(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return ranked_jobs
 
 
-def get_openai_client() -> OpenAI:
-    # The API key is always read from the environment and never hardcoded in application code.
-    return OpenAI(api_key=require_env("OPENAI_API_KEY"))
+def get_model_client() -> OpenAI:
+    # Groq exposes an OpenAI-compatible API, so the existing OpenAI SDK can call Groq models.
+    return OpenAI(
+        api_key=require_env("GROQ_API_KEY"),
+        base_url="https://api.groq.com/openai/v1",
+    )
 
 
-def openai_error_detail(exc: OpenAIError, action: str) -> str:
+def model_error_detail(exc: OpenAIError, action: str) -> str:
     status_code = getattr(exc, "status_code", None)
     error_code = getattr(exc, "code", None)
     message = getattr(exc, "message", None) or str(exc)
@@ -223,7 +250,7 @@ def openai_error_detail(exc: OpenAIError, action: str) -> str:
         details.append(f"code {error_code}")
 
     suffix = f" ({', '.join(details)})" if details else ""
-    return f"OpenAI API failed while {action}{suffix}: {message}"
+    return f"Groq API failed while {action}{suffix}: {message}"
 
 
 @app.get("/")
@@ -259,11 +286,17 @@ async def upload_resume(file: UploadFile = File(...)) -> dict[str, Any]:
 async def search_jobs(
     query: str = Query(..., min_length=1),
     location: str = Query(default="", max_length=120),
+    country: str = Query(default="us", min_length=2, max_length=2),
     max_results: int = Query(default=50, ge=10, le=100),
 ) -> dict[str, Any]:
     app_id = require_env("ADZUNA_APP_ID")
     app_key = require_env("ADZUNA_APP_KEY")
     search_term = query.strip()
+    country_code = country.lower()
+    if country_code not in ADZUNA_COUNTRIES:
+        supported = ", ".join(ADZUNA_COUNTRIES.values())
+        raise HTTPException(status_code=400, detail=f"Unsupported country selected. Supported countries: {supported}.")
+
     search_terms = [search_term]
     if "intern" not in search_term.lower():
         search_terms.append(f"{search_term} intern")
@@ -285,13 +318,13 @@ async def search_jobs(
                         "sort_by": "date",
                         "content-type": "application/json",
                     }
-                    url = f"https://api.adzuna.com/v1/api/jobs/{ADZUNA_COUNTRY}/search/{page}"
+                    url = f"https://api.adzuna.com/v1/api/jobs/{country_code}/search/{page}"
                     response = await client.get(url, params=params)
                     response.raise_for_status()
 
                     data = response.json()
                     for job in data.get("results", []):
-                        normalized_job = normalize_adzuna_job(job)
+                        normalized_job = normalize_adzuna_job(job, country_code)
                         dedupe_key = normalized_job["apply_url"] or (
                             f"{normalized_job['title']}|{normalized_job['company']}|{normalized_job['location']}"
                         )
@@ -309,13 +342,19 @@ async def search_jobs(
 
     ranked_jobs = sorted(list(jobs_by_key.values()), key=job_priority_score, reverse=True)[:max_results]
     jobs = mark_featured_jobs(ranked_jobs)
-    return {"count": len(jobs), "jobs": jobs, "max_results": max_results}
+    return {
+        "count": len(jobs),
+        "jobs": jobs,
+        "max_results": max_results,
+        "country": country_code,
+        "country_name": ADZUNA_COUNTRIES[country_code],
+    }
 
 
 @app.post("/match-job")
 async def match_job(payload: JobMatchRequest) -> dict[str, Any]:
     resume_text = require_resume_text()
-    client = get_openai_client()
+    client = get_model_client()
 
     prompt = f"""
 Compare this student's resume to the internship below. Return only valid JSON with these keys:
@@ -334,10 +373,10 @@ Location: {payload.location}
 Description: {payload.description[:8000]}
 """
 
-    # OpenAI performs the real resume-to-role analysis using the configured API key.
+    # Groq performs the real resume-to-role analysis using the configured API key.
     try:
         completion = client.chat.completions.create(
-            model=OPENAI_MODEL,
+            model=GROQ_MODEL,
             response_format={"type": "json_object"},
             messages=[
                 {
@@ -351,7 +390,7 @@ Description: {payload.description[:8000]}
     except OpenAIError as exc:
         raise HTTPException(
             status_code=502,
-            detail=openai_error_detail(exc, "analyzing this job match"),
+            detail=model_error_detail(exc, "analyzing this job match"),
         ) from exc
 
     raw_content = completion.choices[0].message.content or "{}"
@@ -360,7 +399,7 @@ Description: {payload.description[:8000]}
     except json.JSONDecodeError as exc:
         raise HTTPException(
             status_code=502,
-            detail="OpenAI returned an invalid analysis format.",
+            detail="Groq returned an invalid analysis format.",
         ) from exc
 
     return {"analysis": analysis}
@@ -369,7 +408,7 @@ Description: {payload.description[:8000]}
 @app.post("/generate-cover-letter")
 async def generate_cover_letter(payload: JobMatchRequest) -> dict[str, str]:
     resume_text = require_resume_text()
-    client = get_openai_client()
+    client = get_model_client()
 
     prompt = f"""
 Write a short professional cover letter under 250 words for this internship.
@@ -385,10 +424,10 @@ Location: {payload.location}
 Description: {payload.description[:8000]}
 """
 
-    # The cover letter is generated by OpenAI and constrained to a concise application-ready draft.
+    # Groq generates a concise application-ready cover letter draft.
     try:
         completion = client.chat.completions.create(
-            model=OPENAI_MODEL,
+            model=GROQ_MODEL,
             messages=[
                 {
                     "role": "system",
@@ -402,7 +441,7 @@ Description: {payload.description[:8000]}
     except OpenAIError as exc:
         raise HTTPException(
             status_code=502,
-            detail=openai_error_detail(exc, "generating the cover letter"),
+            detail=model_error_detail(exc, "generating the cover letter"),
         ) from exc
 
     cover_letter = completion.choices[0].message.content or ""
@@ -411,7 +450,7 @@ Description: {payload.description[:8000]}
 
 @app.post("/chat")
 async def chat_with_advisor(payload: ChatRequest) -> dict[str, str]:
-    client = get_openai_client()
+    client = get_model_client()
     resume_text = resume_store.get("text", "").strip()
     resume_context = (
         f"Resume context, if useful:\n{resume_text[:7000]}"
@@ -422,7 +461,7 @@ async def chat_with_advisor(payload: ChatRequest) -> dict[str, str]:
     # The chatbot stays focused on internship search strategy, resumes, and student applications.
     try:
         completion = client.chat.completions.create(
-            model=OPENAI_MODEL,
+            model=GROQ_MODEL,
             messages=[
                 {
                     "role": "system",
@@ -441,7 +480,7 @@ async def chat_with_advisor(payload: ChatRequest) -> dict[str, str]:
     except OpenAIError as exc:
         raise HTTPException(
             status_code=502,
-            detail=openai_error_detail(exc, "answering the chatbot question"),
+            detail=model_error_detail(exc, "answering the chatbot question"),
         ) from exc
 
     answer = completion.choices[0].message.content or ""
@@ -451,7 +490,7 @@ async def chat_with_advisor(payload: ChatRequest) -> dict[str, str]:
 @app.post("/interview-questions")
 async def generate_interview_questions(payload: InterviewQuestionRequest) -> dict[str, Any]:
     resume_text = require_resume_text()
-    client = get_openai_client()
+    client = get_model_client()
     role = payload.role.strip() or "internship"
 
     prompt = f"""
@@ -473,7 +512,7 @@ Resume:
 
     try:
         completion = client.chat.completions.create(
-            model=OPENAI_MODEL,
+            model=GROQ_MODEL,
             response_format={"type": "json_object"},
             messages=[
                 {
@@ -487,7 +526,7 @@ Resume:
     except OpenAIError as exc:
         raise HTTPException(
             status_code=502,
-            detail=openai_error_detail(exc, "generating interview questions"),
+            detail=model_error_detail(exc, "generating interview questions"),
         ) from exc
 
     raw_content = completion.choices[0].message.content or "{}"
