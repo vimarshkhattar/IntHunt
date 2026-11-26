@@ -35,7 +35,7 @@ const CHECKLIST = [
 type UploadStage = "idle" | "uploading" | "parsing" | "analysing";
 
 export function ResumePage() {
-  const { resume, setResume, resumeSkills, setResumeSkills, requireAccount, matches } = useStore();
+  const { resume, setResume, clearResume, resumeSkills, setResumeSkills, requireAccount, matches } = useStore();
   const toast = useToast();
 
   const [stage, setStage] = useState<UploadStage>("idle");
@@ -87,11 +87,14 @@ export function ResumePage() {
       const data = await api.uploadResume(file);
 
       setStage("analysing");
-      setResume({ has_resume: true, filename: data.filename, characters: data.characters_extracted });
-
-      // Pull the parsed text back so skills are detected locally.
-      const status = await api.resumeStatus(true).catch(() => null);
-      const detected = status?.text ? extractSkills(status.text) : [];
+      // The upload returns the parsed text; the browser keeps it from here on.
+      const detected = extractSkills(data.text);
+      setResume({
+        has_resume: true,
+        filename: data.filename,
+        characters: data.characters_extracted,
+        text: data.text,
+      });
       setResumeSkills(detected);
 
       pending.done("Resume ready",
@@ -105,14 +108,9 @@ export function ResumePage() {
     }
   };
 
-  const clear = async () => {
-    try {
-      setResume(await api.clearResume());
-      setResumeSkills([]);
-      toast.info("Resume removed", "Matching and letters are paused until you upload another.");
-    } catch (error) {
-      toast.error("Could not remove resume", error instanceof Error ? error.message : undefined);
-    }
+  const clear = () => {
+    clearResume();
+    toast.info("Resume removed", "Matching and letters are paused until you upload another.");
   };
 
   const onDrop = (event: DragEvent<HTMLLabelElement>) => {
@@ -177,7 +175,7 @@ export function ResumePage() {
                   >
                     Replace
                   </Button>
-                  <Button size="sm" variant="ghost" icon={<Trash2 size={16} />} onClick={() => void clear()} className="hover:text-negative">
+                  <Button size="sm" variant="ghost" icon={<Trash2 size={16} />} onClick={clear} className="hover:text-negative">
                     Remove
                   </Button>
                 </div>

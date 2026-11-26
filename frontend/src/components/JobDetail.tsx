@@ -69,7 +69,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
     setBusy("match");
     setTab("match");
     try {
-      const data = await api.matchJob(job);
+      const data = await api.matchJob(job, resume.text);
       setAnalysis(data.analysis);
       recordMatch(job, data.analysis);
     } catch (error) {
@@ -84,7 +84,7 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
     setBusy("letter");
     setTab("letter");
     try {
-      const data = await api.coverLetter(job);
+      const data = await api.coverLetter(job, resume.text);
       setLetter(data.cover_letter);
     } catch (error) {
       toast.error("Draft failed", error instanceof Error ? error.message : undefined);

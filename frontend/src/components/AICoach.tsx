@@ -60,7 +60,7 @@ export function AICoach({
     setBusy(true);
 
     try {
-      const data = await api.chat(framing(message));
+      const data = await api.chat(framing(message), resume.text);
       appendChat(coach, { role: "assistant", content: data.answer });
     } catch (error) {
       toast.error("The coach could not answer", error instanceof Error ? error.message : undefined);

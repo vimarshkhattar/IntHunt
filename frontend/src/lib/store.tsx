@@ -9,7 +9,6 @@ import {
 } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "../supabaseClient";
-import { api } from "./api";
 import { useLocalState } from "./useLocalState";
 import { extractSkills } from "./skills";
 import { makeApplication, type Application, type Stage } from "./applications";
@@ -56,7 +55,7 @@ type Store = {
   /* resume */
   resume: ResumeStatus;
   setResume: (status: ResumeStatus) => void;
-  refreshResume: () => Promise<void>;
+  clearResume: () => void;
   resumeSkills: string[];
   setResumeSkills: (skills: string[]) => void;
 
@@ -94,7 +93,7 @@ type Store = {
   saveAnswer: (question: string, answer: string) => void;
 };
 
-const emptyResume: ResumeStatus = { has_resume: false, filename: "", characters: 0 };
+const emptyResume: ResumeStatus = { has_resume: false, filename: "", characters: 0, text: "" };
 
 const StoreContext = createContext<Store | null>(null);
 
@@ -104,7 +103,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [authOpen, setAuthOpen] = useState(false);
   const [gateMessage, setGateMessage] = useState("");
 
-  const [resume, setResume] = useState<ResumeStatus>(emptyResume);
+  // Persisted locally: the API is stateless and holds nothing between requests.
+  const [resume, setResume] = useLocalState<ResumeStatus>("ih.resume", emptyResume);
   const [resumeSkills, setResumeSkills] = useLocalState<string[]>("ih.resumeSkills", []);
 
   const [params, setParamsState] = useLocalState<SearchParams>("ih.search", {
@@ -142,24 +142,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => listener.subscription.unsubscribe();
   }, []);
 
-  const refreshResume = useCallback(async () => {
-    try {
-      // Ask for the text too so skill detection survives a page refresh.
-      const status = await api.resumeStatus(true);
-      setResume({
-        has_resume: status.has_resume,
-        filename: status.filename,
-        characters: status.characters,
-      });
-      setResumeSkills(status.text ? extractSkills(status.text) : []);
-    } catch {
-      setResume(emptyResume);
-    }
-  }, [setResumeSkills]);
-
+  // Skills are derived from the stored text, so they survive a reload without
+  // asking the server for anything.
   useEffect(() => {
-    void refreshResume();
-  }, [refreshResume]);
+    setResumeSkills(resume.text ? extractSkills(resume.text) : []);
+  }, [resume.text, setResumeSkills]);
+
+  const clearResume = useCallback(() => {
+    setResume(emptyResume);
+    setResumeSkills([]);
+  }, [setResume, setResumeSkills]);
 
   const isSignedIn = Boolean(session) || !isSupabaseConfigured;
 
@@ -190,7 +182,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       resume,
       setResume,
-      refreshResume,
+      clearResume,
       resumeSkills,
       setResumeSkills,
 
@@ -272,7 +264,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     matches,
     params,
     questions,
-    refreshResume,
     resume,
     resumeSkills,
     searchHistory,

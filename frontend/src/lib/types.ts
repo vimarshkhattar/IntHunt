@@ -29,12 +29,15 @@ export type ChatMessage = {
   content: string;
 };
 
+/**
+ * The resume lives in the browser, not on the server. The API is stateless, so
+ * the parsed text is sent with each request that needs it.
+ */
 export type ResumeStatus = {
   has_resume: boolean;
   filename: string;
   characters: number;
-  /** Only present when requested with `include_text` — used for local skill detection. */
-  text?: string;
+  text: string;
 };
 
 export type SearchResponse = {

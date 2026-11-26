@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -12,10 +13,6 @@ from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, Field
 
 load_dotenv()
-
-APP_DIR = Path(__file__).resolve().parent
-UPLOAD_DIR = APP_DIR / "uploads"
-UPLOAD_DIR.mkdir(exist_ok=True)
 
 # Groq retires model IDs periodically, so the model is configurable without a code change.
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
@@ -84,46 +81,24 @@ FAMOUS_COMPANIES = [
 ]
 
 MAX_RESUME_BYTES = 5 * 1024 * 1024
-RESUME_CACHE = UPLOAD_DIR / ".resume_cache.json"
-
-resume_store: dict[str, Any] = {"text": "", "filename": "", "characters": 0}
-
-
-def load_resume_cache() -> None:
-    # Keeping the parsed resume on disk means a backend reload does not force a re-upload.
-    if not RESUME_CACHE.exists():
-        return
-    try:
-        cached = json.loads(RESUME_CACHE.read_text())
-    except (OSError, json.JSONDecodeError):
-        return
-    if isinstance(cached, dict) and cached.get("text"):
-        resume_store.update(
-            {
-                "text": str(cached.get("text", "")),
-                "filename": str(cached.get("filename", "")),
-                "characters": int(cached.get("characters", 0)),
-            }
-        )
-
-
-def save_resume_cache() -> None:
-    try:
-        RESUME_CACHE.write_text(json.dumps(resume_store))
-    except OSError:
-        pass
-
-
-load_resume_cache()
+MAX_RESUME_CHARS = 20_000
 
 app = FastAPI(title="IntHunt API")
 
+# Origins are configurable so a deployed frontend can be allowed without a
+# code change. Defaults cover local development.
+ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=os.getenv("ALLOWED_ORIGIN_REGEX") or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -136,15 +111,20 @@ class JobMatchRequest(BaseModel):
     location: str = Field(default="")
     description: str = Field(..., min_length=1)
     apply_url: str | None = None
+    # The client holds the parsed resume and sends it with each request, so the
+    # API stays stateless and can run on serverless infrastructure.
+    resume_text: str = Field(default="", max_length=MAX_RESUME_CHARS)
 
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=1500)
+    resume_text: str = Field(default="", max_length=MAX_RESUME_CHARS)
 
 
 class InterviewQuestionRequest(BaseModel):
     role: str = Field(default="internship", max_length=160)
     job_description: str = Field(default="", max_length=5000)
+    resume_text: str = Field(default="", max_length=MAX_RESUME_CHARS)
 
 
 def require_env(name: str) -> str:
@@ -157,20 +137,21 @@ def require_env(name: str) -> str:
     return value
 
 
-def require_resume_text() -> str:
-    resume_text = str(resume_store.get("text") or "").strip()
-    if not resume_text:
+def require_resume_text(resume_text: str) -> str:
+    text = (resume_text or "").strip()
+    if not text:
         raise HTTPException(
             status_code=400,
-            detail="Please upload a PDF resume before using this AI feature.",
+            detail="Please upload a PDF resume before using this feature.",
         )
-    return resume_text
+    return text
 
 
-def extract_pdf_text(pdf_path: Path) -> str:
-    # PyMuPDF reads each page directly so the backend can analyze resumes without a database.
+def extract_pdf_text(pdf_bytes: bytes) -> str:
+    # PyMuPDF reads straight from the upload stream, so nothing touches disk —
+    # serverless filesystems are read-only and not shared between invocations.
     try:
-        document = fitz.open(pdf_path)
+        document = fitz.open(stream=pdf_bytes, filetype="pdf")
         page_text = [page.get_text("text") for page in document]
         document.close()
     except Exception as exc:
@@ -298,67 +279,34 @@ def health_check() -> dict[str, Any]:
         "app": "IntHunt",
         "groq_configured": bool(os.getenv("GROQ_API_KEY")),
         "adzuna_configured": bool(os.getenv("ADZUNA_APP_ID") and os.getenv("ADZUNA_APP_KEY")),
-        "resume_loaded": bool(resume_store.get("text")),
     }
-
-
-@app.get("/resume-status")
-def resume_status(include_text: bool = Query(default=False)) -> dict[str, Any]:
-    # The frontend asks for this on load so it can show real resume state after a refresh.
-    # include_text returns the parsed text so the client can run local skill detection.
-    status: dict[str, Any] = {
-        "has_resume": bool(resume_store.get("text")),
-        "filename": resume_store.get("filename") or "",
-        "characters": int(resume_store.get("characters") or 0),
-    }
-    if include_text:
-        status["text"] = str(resume_store.get("text") or "")
-    return status
-
-
-@app.delete("/resume")
-def clear_resume() -> dict[str, Any]:
-    resume_store.update({"text": "", "filename": "", "characters": 0})
-    RESUME_CACHE.unlink(missing_ok=True)
-    return resume_status()
 
 
 @app.post("/upload-resume")
 async def upload_resume(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Parse a PDF and hand the text back. Nothing is stored server-side."""
     filename = file.filename or ""
     if file.content_type != "application/pdf" and not filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF resumes are supported.")
 
-    safe_filename = Path(filename).name or "resume.pdf"
-    saved_path = UPLOAD_DIR / safe_filename
-
-    # Stream in chunks and stop early so an oversized upload cannot exhaust memory or disk.
-    written = 0
     try:
-        with saved_path.open("wb") as buffer:
-            while chunk := await file.read(1024 * 1024):
-                written += len(chunk)
-                if written > MAX_RESUME_BYTES:
-                    buffer.close()
-                    saved_path.unlink(missing_ok=True)
-                    raise HTTPException(
-                        status_code=413,
-                        detail="Resume is larger than 5 MB. Please upload a smaller PDF.",
-                    )
-                buffer.write(chunk)
+        pdf_bytes = await file.read(MAX_RESUME_BYTES + 1)
     finally:
         await file.close()
 
-    resume_text = extract_pdf_text(saved_path)
-    resume_store.update(
-        {"text": resume_text, "filename": safe_filename, "characters": len(resume_text)}
-    )
-    save_resume_cache()
+    if len(pdf_bytes) > MAX_RESUME_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Resume is larger than 5 MB. Please upload a smaller PDF.",
+        )
+
+    resume_text = extract_pdf_text(pdf_bytes)[:MAX_RESUME_CHARS]
 
     return {
-        "message": "Resume uploaded and parsed successfully.",
-        "filename": safe_filename,
+        "message": "Resume parsed successfully.",
+        "filename": Path(filename).name or "resume.pdf",
         "characters_extracted": len(resume_text),
+        "text": resume_text,
     }
 
 
@@ -385,30 +333,42 @@ async def search_jobs(
 
     # Adzuna is the source for job listings; multiple pages give students a broader result set.
     jobs_by_key: dict[str, dict[str, Any]] = {}
+
+    # Every term/page combination is fetched concurrently. Serially this was up
+    # to eight round trips, which is slow and risks a serverless timeout.
+    requests = [
+        (term, page)
+        for term in search_terms
+        for page in range(1, pages_to_fetch + 1)
+    ]
+
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            for term in search_terms:
-                for page in range(1, pages_to_fetch + 1):
-                    params = {
-                        "app_id": app_id,
-                        "app_key": app_key,
-                        "what": term,
-                        "where": location,
-                        "results_per_page": results_per_page,
-                        "sort_by": "date",
-                        "content-type": "application/json",
-                    }
-                    url = f"https://api.adzuna.com/v1/api/jobs/{country_code}/search/{page}"
-                    response = await client.get(url, params=params)
-                    response.raise_for_status()
 
-                    data = response.json()
-                    for job in data.get("results", []):
-                        normalized_job = normalize_adzuna_job(job, country_code)
-                        dedupe_key = normalized_job["apply_url"] or (
-                            f"{normalized_job['title']}|{normalized_job['company']}|{normalized_job['location']}"
-                        )
-                        jobs_by_key[dedupe_key] = normalized_job
+            async def fetch(term: str, page: int) -> list[dict[str, Any]]:
+                params = {
+                    "app_id": app_id,
+                    "app_key": app_key,
+                    "what": term,
+                    "where": location,
+                    "results_per_page": results_per_page,
+                    "sort_by": "date",
+                    "content-type": "application/json",
+                }
+                url = f"https://api.adzuna.com/v1/api/jobs/{country_code}/search/{page}"
+                response = await client.get(url, params=params)
+                response.raise_for_status()
+                return response.json().get("results", [])
+
+            pages = await asyncio.gather(*(fetch(term, page) for term, page in requests))
+
+        for results in pages:
+            for job in results:
+                normalized_job = normalize_adzuna_job(job, country_code)
+                dedupe_key = normalized_job["apply_url"] or (
+                    f"{normalized_job['title']}|{normalized_job['company']}|{normalized_job['location']}"
+                )
+                jobs_by_key[dedupe_key] = normalized_job
     except httpx.HTTPStatusError as exc:
         raise HTTPException(
             status_code=exc.response.status_code,
@@ -433,7 +393,7 @@ async def search_jobs(
 
 @app.post("/match-job")
 async def match_job(payload: JobMatchRequest) -> dict[str, Any]:
-    resume_text = require_resume_text()
+    resume_text = require_resume_text(payload.resume_text)
     client = get_model_client()
 
     prompt = f"""
@@ -487,7 +447,7 @@ Description: {payload.description[:8000]}
 
 @app.post("/generate-cover-letter")
 async def generate_cover_letter(payload: JobMatchRequest) -> dict[str, str]:
-    resume_text = require_resume_text()
+    resume_text = require_resume_text(payload.resume_text)
     client = get_model_client()
 
     prompt = f"""
@@ -531,7 +491,7 @@ Description: {payload.description[:8000]}
 @app.post("/chat")
 async def chat_with_advisor(payload: ChatRequest) -> dict[str, str]:
     client = get_model_client()
-    resume_text = str(resume_store.get("text") or "").strip()
+    resume_text = (payload.resume_text or "").strip()
     resume_context = (
         f"Resume context, if useful:\n{resume_text[:7000]}"
         if resume_text
@@ -571,7 +531,7 @@ async def chat_with_advisor(payload: ChatRequest) -> dict[str, str]:
 
 @app.post("/interview-questions")
 async def generate_interview_questions(payload: InterviewQuestionRequest) -> dict[str, Any]:
-    resume_text = require_resume_text()
+    resume_text = require_resume_text(payload.resume_text)
     client = get_model_client()
     role = payload.role.strip() or "internship"
 

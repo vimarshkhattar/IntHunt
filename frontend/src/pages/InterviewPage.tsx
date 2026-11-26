@@ -65,7 +65,7 @@ export function InterviewPage() {
     const pending = toast.loading("Building your question set", role || "target role");
 
     try {
-      const data = await api.interviewQuestions(role.trim() || "internship");
+      const data = await api.interviewQuestions(role.trim() || "internship", resume.text);
       setQuestions(data.questions ?? []);
       setOpen(0);
       pending.done("Questions ready", `${data.questions?.length ?? 0} tailored to ${role || "your target role"}`);

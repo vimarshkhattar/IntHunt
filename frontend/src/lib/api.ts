@@ -6,7 +6,10 @@ import type {
   SearchResponse,
 } from "./types";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+// In development the API is a separate uvicorn process. In a production build
+// it is served from the same origin under /api, so no env var is needed.
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? "http://127.0.0.1:8000" : "/api");
 
 export class ApiError extends Error {}
 
@@ -71,19 +74,17 @@ export const api = {
 
   health: () => request<{ status: string }>("/"),
 
-  resumeStatus: (includeText = false) =>
-    request<ResumeStatus>(`/resume-status${includeText ? "?include_text=true" : ""}`),
-
+  /** Parses a PDF and returns its text. Nothing is stored server-side. */
   uploadResume(file: File) {
     const formData = new FormData();
     formData.append("file", file);
-    return request<{ message: string; filename: string; characters_extracted: number }>(
-      "/upload-resume",
-      { method: "POST", body: formData },
-    );
+    return request<{
+      message: string;
+      filename: string;
+      characters_extracted: number;
+      text: string;
+    }>("/upload-resume", { method: "POST", body: formData });
   },
-
-  clearResume: () => request<ResumeStatus>("/resume", { method: "DELETE" }),
 
   searchJobs(params: { query: string; location: string; country: string; maxResults: number }) {
     const search = new URLSearchParams({
@@ -95,16 +96,25 @@ export const api = {
     return request<SearchResponse>(`/search-jobs?${search}`);
   },
 
-  matchJob: (job: Job) => postJson<{ analysis: MatchAnalysis }>("/match-job", jobPayload(job)),
+  matchJob: (job: Job, resumeText: string) =>
+    postJson<{ analysis: MatchAnalysis }>("/match-job", {
+      ...jobPayload(job),
+      resume_text: resumeText,
+    }),
 
-  coverLetter: (job: Job) =>
-    postJson<{ cover_letter: string }>("/generate-cover-letter", jobPayload(job)),
+  coverLetter: (job: Job, resumeText: string) =>
+    postJson<{ cover_letter: string }>("/generate-cover-letter", {
+      ...jobPayload(job),
+      resume_text: resumeText,
+    }),
 
-  chat: (message: string) => postJson<{ answer: string }>("/chat", { message }),
+  chat: (message: string, resumeText = "") =>
+    postJson<{ answer: string }>("/chat", { message, resume_text: resumeText }),
 
-  interviewQuestions: (role: string, jobDescription = "") =>
+  interviewQuestions: (role: string, resumeText: string, jobDescription = "") =>
     postJson<{ questions: InterviewQuestion[] }>("/interview-questions", {
       role,
+      resume_text: resumeText,
       job_description: jobDescription,
     }),
 };
