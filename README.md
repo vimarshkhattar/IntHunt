@@ -125,6 +125,13 @@ Recharts, dnd-kit, Lucide icons
 - A [Groq API](https://console.groq.com/) key — free tier available
 - *(Optional)* A [Supabase](https://supabase.com/) project for authentication
 
+### Clone
+
+```bash
+git clone https://github.com/vimarshkhattar/IntHunt.git
+cd IntHunt
+```
+
 ### Backend
 
 ```bash
@@ -159,6 +166,9 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173`.
+
+Both servers need to be running at once — the backend on `8000`, the frontend on `5173` — so
+use two terminal tabs.
 
 ---
 
