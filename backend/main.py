@@ -116,7 +116,7 @@ def save_resume_cache() -> None:
 
 load_resume_cache()
 
-app = FastAPI(title="AI Internship Hunter Agent API")
+app = FastAPI(title="IntHunt API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -295,7 +295,7 @@ def model_error_detail(exc: OpenAIError, action: str) -> str:
 def health_check() -> dict[str, Any]:
     return {
         "status": "ok",
-        "app": "AI Internship Hunter Agent",
+        "app": "IntHunt",
         "groq_configured": bool(os.getenv("GROQ_API_KEY")),
         "adzuna_configured": bool(os.getenv("ADZUNA_APP_ID") and os.getenv("ADZUNA_APP_KEY")),
         "resume_loaded": bool(resume_store.get("text")),

@@ -99,7 +99,7 @@ export function LandingPage({
                 <path d="M3 18.5 10.5 5l4.2 6.8L18 7.5 21 18.5z" />
               </svg>
             </span>
-            <span className="text-base font-medium">Internship Hunter</span>
+            <span className="text-base font-medium">IntHunt</span>
           </a>
 
           <nav className="ml-4 hidden items-center gap-1 md:flex">

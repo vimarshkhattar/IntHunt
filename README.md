@@ -1,4 +1,4 @@
-# Internship Hunter
+# IntHunt
 
 A resume-aware internship search for university students. Upload a PDF resume once, search live
 postings across ten countries, and get a fit score, a cover-letter draft and interview questions
@@ -7,7 +7,7 @@ generated from your own projects — without leaving the app.
 Built as a full-stack project: a FastAPI backend that parses resumes and talks to the Adzuna and
 Groq APIs, and a React 19 frontend with its own design system.
 
-![Internship Hunter landing page](docs/screenshots/landing.png)
+![IntHunt landing page](docs/screenshots/landing.png)
 
 ---
 
@@ -218,7 +218,7 @@ curl "http://127.0.0.1:8000/search-jobs?query=data%20science&location=Toronto&co
 ## Project structure
 
 ```text
-Internship-Hunter-Agent/
+IntHunt/
 ├── backend/
 │   ├── main.py                 # FastAPI app: parsing, Adzuna, Groq
 │   ├── requirements.txt

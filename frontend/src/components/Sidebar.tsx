@@ -64,7 +64,7 @@ export function Sidebar({
               </svg>
             </span>
             <span className="min-w-0 leading-tight">
-              <span className="block truncate text-base font-medium">Internship Hunter</span>
+              <span className="block truncate text-base font-medium">IntHunt</span>
               <span className="block text-xs text-fg-3">Internship search</span>
             </span>
           </button>

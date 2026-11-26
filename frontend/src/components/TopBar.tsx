@@ -35,7 +35,7 @@ export function TopBar({
           onClick={onGoLanding}
           className="hidden shrink-0 text-fg-3 transition hover:text-fg sm:block"
         >
-          Internship Hunter
+          IntHunt
         </button>
         <ChevronRight size={16} className="hidden shrink-0 text-fg-3 sm:block" />
         <span className="truncate font-medium text-fg">{route.label}</span>
