@@ -1,11 +1,48 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI Internship Hunter Agent</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Internship Hunter — search live internships across ten countries, score every role against your resume, and leave with a cover letter and interview prep built from your own projects."
+    />
+    <meta name="theme-color" content="#161513" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f7f4ee" media="(prefers-color-scheme: light)" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23264eb0'/%3E%3Crect x='9' y='8' width='14' height='2' fill='%23fff'/%3E%3Crect x='9' y='14' width='14' height='2' fill='%23fff'/%3E%3Crect x='9' y='20' width='9' height='2' fill='%23fff'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <title>Internship Hunter — resume-aware internship search</title>
+    <script>
+      // Apply the stored theme before first paint so there is no light flash.
+      (function () {
+        try {
+          var stored = localStorage.getItem("ih.theme");
+          var theme = stored ? JSON.parse(stored) : null;
+          if (theme !== "light" && theme !== "dark") {
+            theme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+          }
+          document.documentElement.classList.toggle("dark", theme === "dark");
+          document.documentElement.style.colorScheme = theme;
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
+    <a
+      href="#main"
+      style="position:absolute;left:-9999px"
+      onfocus="this.style.cssText='position:fixed;left:1rem;top:1rem;z-index:200;padding:0.5rem 0.875rem;border-radius:0.5rem;background:#264eb0;color:#fff'"
+      onblur="this.style.cssText='position:absolute;left:-9999px'"
+      >Skip to content</a
+    >
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,6 +1,5 @@
 import json
 import os
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +17,8 @@ APP_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = APP_DIR / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 
-GROQ_MODEL = "llama-3.3-70b-versatile"
+# Groq retires model IDs periodically, so the model is configurable without a code change.
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 ADZUNA_COUNTRIES = {
     "us": "United States",
     "gb": "United Kingdom",
@@ -83,7 +83,38 @@ FAMOUS_COMPANIES = [
     "anduril",
 ]
 
-resume_store: dict[str, str] = {"text": ""}
+MAX_RESUME_BYTES = 5 * 1024 * 1024
+RESUME_CACHE = UPLOAD_DIR / ".resume_cache.json"
+
+resume_store: dict[str, Any] = {"text": "", "filename": "", "characters": 0}
+
+
+def load_resume_cache() -> None:
+    # Keeping the parsed resume on disk means a backend reload does not force a re-upload.
+    if not RESUME_CACHE.exists():
+        return
+    try:
+        cached = json.loads(RESUME_CACHE.read_text())
+    except (OSError, json.JSONDecodeError):
+        return
+    if isinstance(cached, dict) and cached.get("text"):
+        resume_store.update(
+            {
+                "text": str(cached.get("text", "")),
+                "filename": str(cached.get("filename", "")),
+                "characters": int(cached.get("characters", 0)),
+            }
+        )
+
+
+def save_resume_cache() -> None:
+    try:
+        RESUME_CACHE.write_text(json.dumps(resume_store))
+    except OSError:
+        pass
+
+
+load_resume_cache()
 
 app = FastAPI(title="AI Internship Hunter Agent API")
 
@@ -127,7 +158,7 @@ def require_env(name: str) -> str:
 
 
 def require_resume_text() -> str:
-    resume_text = resume_store.get("text", "").strip()
+    resume_text = str(resume_store.get("text") or "").strip()
     if not resume_text:
         raise HTTPException(
             status_code=400,
@@ -237,6 +268,13 @@ def model_error_detail(exc: OpenAIError, action: str) -> str:
     error_code = getattr(exc, "code", None)
     message = getattr(exc, "message", None) or str(exc)
 
+    if status_code == 404 or error_code == "model_not_found":
+        return (
+            f"The career assistant could not finish {action} because the configured model "
+            f"'{GROQ_MODEL}' is not available on this Groq key. Set GROQ_MODEL in backend/.env to a "
+            "model your key can use (see https://console.groq.com/docs/models), then restart the backend."
+        )
+
     if status_code == 429 and error_code == "insufficient_quota":
         return (
             f"The career assistant service could not finish {action} because this API key has no available quota. "
@@ -254,26 +292,68 @@ def model_error_detail(exc: OpenAIError, action: str) -> str:
 
 
 @app.get("/")
-def health_check() -> dict[str, str]:
-    return {"status": "ok", "app": "AI Internship Hunter Agent"}
+def health_check() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "app": "AI Internship Hunter Agent",
+        "groq_configured": bool(os.getenv("GROQ_API_KEY")),
+        "adzuna_configured": bool(os.getenv("ADZUNA_APP_ID") and os.getenv("ADZUNA_APP_KEY")),
+        "resume_loaded": bool(resume_store.get("text")),
+    }
+
+
+@app.get("/resume-status")
+def resume_status(include_text: bool = Query(default=False)) -> dict[str, Any]:
+    # The frontend asks for this on load so it can show real resume state after a refresh.
+    # include_text returns the parsed text so the client can run local skill detection.
+    status: dict[str, Any] = {
+        "has_resume": bool(resume_store.get("text")),
+        "filename": resume_store.get("filename") or "",
+        "characters": int(resume_store.get("characters") or 0),
+    }
+    if include_text:
+        status["text"] = str(resume_store.get("text") or "")
+    return status
+
+
+@app.delete("/resume")
+def clear_resume() -> dict[str, Any]:
+    resume_store.update({"text": "", "filename": "", "characters": 0})
+    RESUME_CACHE.unlink(missing_ok=True)
+    return resume_status()
 
 
 @app.post("/upload-resume")
 async def upload_resume(file: UploadFile = File(...)) -> dict[str, Any]:
-    if file.content_type != "application/pdf" and not file.filename.lower().endswith(".pdf"):
+    filename = file.filename or ""
+    if file.content_type != "application/pdf" and not filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF resumes are supported.")
 
-    safe_filename = Path(file.filename).name
+    safe_filename = Path(filename).name or "resume.pdf"
     saved_path = UPLOAD_DIR / safe_filename
 
+    # Stream in chunks and stop early so an oversized upload cannot exhaust memory or disk.
+    written = 0
     try:
         with saved_path.open("wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            while chunk := await file.read(1024 * 1024):
+                written += len(chunk)
+                if written > MAX_RESUME_BYTES:
+                    buffer.close()
+                    saved_path.unlink(missing_ok=True)
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Resume is larger than 5 MB. Please upload a smaller PDF.",
+                    )
+                buffer.write(chunk)
     finally:
         await file.close()
 
     resume_text = extract_pdf_text(saved_path)
-    resume_store["text"] = resume_text
+    resume_store.update(
+        {"text": resume_text, "filename": safe_filename, "characters": len(resume_text)}
+    )
+    save_resume_cache()
 
     return {
         "message": "Resume uploaded and parsed successfully.",
@@ -451,7 +531,7 @@ Description: {payload.description[:8000]}
 @app.post("/chat")
 async def chat_with_advisor(payload: ChatRequest) -> dict[str, str]:
     client = get_model_client()
-    resume_text = resume_store.get("text", "").strip()
+    resume_text = str(resume_store.get("text") or "").strip()
     resume_context = (
         f"Resume context, if useful:\n{resume_text[:7000]}"
         if resume_text
@@ -469,7 +549,9 @@ async def chat_with_advisor(payload: ChatRequest) -> dict[str, str]:
                         "You are an encouraging AI career coach for students. Answer only questions "
                         "about internships, resumes, cover letters, interview preparation, job search "
                         "strategy, portfolios, networking, and early-career applications. Keep answers "
-                        "practical, concise, and student-friendly."
+                        "practical, concise, and student-friendly. Reply in short paragraphs and "
+                        "bullet lists only. Never use markdown tables, headings, or horizontal rules, "
+                        "because the client renders plain prose."
                     ),
                 },
                 {"role": "user", "content": f"{resume_context}\n\nStudent question: {payload.message}"},

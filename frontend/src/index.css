@@ -2,251 +2,259 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  color-scheme: dark;
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  background: #0f172a;
-}
-
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-  background:
-    radial-gradient(circle at top left, rgba(251, 191, 36, 0.12), transparent 32rem),
-    linear-gradient(135deg, #111827 0%, #182033 48%, #101827 100%);
-}
-
-button,
-input,
-select {
-  font: inherit;
-}
-
-button,
-a,
-label {
-  -webkit-tap-highlight-color: transparent;
-}
-
-button:active,
-a:active,
-label:active {
-  filter: brightness(1.08);
-}
-
-.animated-shell::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(115deg, transparent 0%, rgba(45, 212, 191, 0.08) 42%, transparent 62%),
-    linear-gradient(245deg, transparent 0%, rgba(125, 211, 252, 0.08) 40%, transparent 58%);
-  opacity: 0.72;
-  animation: light-sweep 11s ease-in-out infinite alternate;
-}
-
-.theme-dashboard {
-  background:
-    radial-gradient(circle at 10% 12%, rgba(45, 212, 191, 0.18), transparent 28rem),
-    radial-gradient(circle at 88% 18%, rgba(14, 165, 233, 0.16), transparent 30rem),
-    linear-gradient(135deg, #111827 0%, #172033 48%, #0f172a 100%);
-}
-
-.theme-workflow {
-  background:
-    radial-gradient(circle at 8% 18%, rgba(251, 191, 36, 0.22), transparent 30rem),
-    radial-gradient(circle at 86% 22%, rgba(20, 184, 166, 0.18), transparent 28rem),
-    linear-gradient(135deg, #1f1b14 0%, #1f2937 52%, #111827 100%);
-}
-
-.theme-role-search {
-  background:
-    radial-gradient(circle at 15% 14%, rgba(96, 165, 250, 0.24), transparent 30rem),
-    radial-gradient(circle at 88% 20%, rgba(168, 85, 247, 0.16), transparent 30rem),
-    linear-gradient(135deg, #10172a 0%, #172554 50%, #111827 100%);
-}
-
-.theme-resume {
-  background:
-    radial-gradient(circle at 12% 18%, rgba(52, 211, 153, 0.2), transparent 28rem),
-    radial-gradient(circle at 86% 16%, rgba(244, 114, 182, 0.15), transparent 30rem),
-    linear-gradient(135deg, #10201c 0%, #1f2937 48%, #111827 100%);
-}
-
-.theme-interview {
-  background:
-    radial-gradient(circle at 12% 18%, rgba(251, 113, 133, 0.18), transparent 30rem),
-    radial-gradient(circle at 86% 16%, rgba(129, 140, 248, 0.2), transparent 30rem),
-    linear-gradient(135deg, #1f1723 0%, #1e1b4b 52%, #111827 100%);
-}
-
-.ambient-grid {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.23;
-  background-image:
-    linear-gradient(rgba(125, 211, 252, 0.12) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(45, 212, 191, 0.11) 1px, transparent 1px);
-  background-size: 72px 72px;
-  mask-image: linear-gradient(to bottom, black, transparent 82%);
-  animation: grid-drift 22s linear infinite;
-}
-
-.dashboard-card {
-  position: relative;
-  overflow: hidden;
-  transition:
-    transform 180ms ease,
-    border-color 180ms ease,
-    background-color 180ms ease,
-    box-shadow 180ms ease;
-}
-
-.dashboard-card:hover {
-  transform: translateY(-4px);
-  border-color: rgba(45, 212, 191, 0.28);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
-}
-
-.tab-button {
-  position: relative;
-  overflow: hidden;
-}
-
-.tab-button::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at top left, rgba(255, 255, 255, 0.14), transparent 55%);
-  opacity: 0;
-  transition: opacity 180ms ease;
-}
-
-.tab-button:hover::before,
-.active-tab::before {
-  opacity: 1;
-}
-
-.info-page {
-  background:
-    linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(15, 23, 42, 0.7)),
-    radial-gradient(circle at top right, rgba(255, 255, 255, 0.08), transparent 24rem);
-}
-
-.motion-panel {
-  position: relative;
-  overflow: hidden;
-}
-
-.motion-panel::after,
-.job-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.055) 45%, transparent 68%);
-  transform: translateX(-120%);
-  animation: panel-sheen 6.5s ease-in-out infinite;
-}
-
-.job-card:nth-child(2n)::after {
-  animation-delay: 1.5s;
-}
-
-.job-card:nth-child(3n)::after {
-  animation-delay: 2.8s;
-}
-
-.animate-rise {
-  animation: rise-in 520ms ease both;
-}
-
-.animate-float {
-  animation: float-soft 4.8s ease-in-out infinite;
-}
-
-.animate-pulse-soft {
-  animation: pulse-soft 2.4s ease-in-out infinite;
-}
-
-.chat-bubble {
-  animation: rise-in 260ms ease both;
-}
-
-.chat-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(125, 211, 252, 0.5) rgba(15, 23, 42, 0.8);
-}
-
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
+/* ===========================================================================
+   Design tokens — warm paper ramp, ink-blue accent.
+   The world is a campus careers office: paper, ink, a marked-up page.
+   Surfaces stay neutral; colour lives in the accent and the fit analysis.
+   =========================================================================== */
+@layer base {
+  :root {
+    --bg: 247 244 238;
+    --surface-1: 253 251 247;
+    --surface-2: 239 233 223;
+    --surface-3: 231 224 212;
+    --fg: 31 27 22;
+    --fg-2: 94 85 74;
+    --fg-3: 105 97 86;
+    --line: 31 27 22;          /* used at 8–14% opacity for hairlines */
+    --accent: 38 78 176;
+    --accent-ink: 255 255 255;
+    --positive: 22 125 74;
+    --negative: 193 48 48;
+    color-scheme: light;
   }
 
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  .dark {
+    --bg: 22 21 19;
+    --surface-1: 28 26 24;
+    --surface-2: 38 36 33;
+    --surface-3: 48 45 41;
+    --fg: 239 233 222;
+    --fg-2: 170 163 152;
+    --fg-3: 148 142 132;
+    --line: 239 233 222;
+    --accent: 124 160 240;
+    --accent-ink: 16 20 32;
+    --positive: 93 189 139;
+    --negative: 229 120 120;
+    color-scheme: dark;
+  }
+
+  * {
+    border-color: rgb(var(--line) / 0.12);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: rgb(var(--bg));
+    color: rgb(var(--fg));
+    font-family: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+
+  ::selection {
+    background: rgb(var(--accent) / 0.18);
+  }
+
+  button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .tnum {
+    font-variant-numeric: tabular-nums;
   }
 }
 
-@keyframes float-soft {
-  0%,
-  100% {
-    transform: translateY(0);
+@layer components {
+  /* --- Controls -------------------------------------------------------- */
+  .btn {
+    @apply inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg text-[14px] font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40;
+    height: 36px;
+    padding: 0 16px;
   }
 
-  50% {
-    transform: translateY(-4px);
+  .btn:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  /* Primary is ink on paper in light, paper on ink in dark — the accent is
+     reserved for selection and the one figure that matters. */
+  .btn-primary {
+    @apply btn bg-[rgb(var(--fg))] text-[rgb(var(--bg))] hover:bg-[rgb(var(--fg-2))];
+  }
+
+  .btn-secondary {
+    @apply btn border border-[rgb(var(--line)/0.14)] bg-[rgb(var(--surface-1))] text-[rgb(var(--fg))] hover:bg-[rgb(var(--surface-2))];
+  }
+
+  .btn-ghost {
+    @apply btn text-[rgb(var(--fg-2))] hover:bg-[rgb(var(--surface-2))] hover:text-[rgb(var(--fg))];
+  }
+
+  .btn-danger {
+    @apply btn text-[rgb(var(--fg-2))] hover:bg-[rgb(var(--negative)/0.1)] hover:text-[rgb(var(--negative))];
+  }
+
+  .btn-lg {
+    height: 44px;
+    @apply px-5 text-[15px];
+  }
+
+  .btn-sm {
+    height: 32px;
+    @apply px-3 text-[13px];
+  }
+
+  @media (pointer: coarse) {
+    .btn { height: 44px; }
+    .btn-sm { height: 40px; }
+  }
+
+  .icon-btn {
+    @apply inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[rgb(var(--fg-3))] transition-colors duration-150 hover:bg-[rgb(var(--surface-2))] hover:text-[rgb(var(--fg))];
+  }
+
+  @media (pointer: coarse) {
+    .icon-btn { @apply h-11 w-11; }
+  }
+
+  /* --- Fields ---------------------------------------------------------- */
+  .field {
+    @apply w-full rounded-lg border border-[rgb(var(--line)/0.14)] bg-[rgb(var(--surface-1))] px-3 text-[14px] text-[rgb(var(--fg))] transition-colors duration-150 placeholder:text-[rgb(var(--fg-3))] focus:border-[rgb(var(--accent))] focus:outline-none;
+    height: 36px;
+  }
+
+  @media (pointer: coarse) {
+    .field { height: 44px; }
+  }
+
+  .label {
+    @apply mb-2 block text-[13px] text-[rgb(var(--fg-2))];
+  }
+
+  /* --- Tags ------------------------------------------------------------ */
+  .tag {
+    @apply inline-flex items-center gap-1.5 rounded-[6px] border border-[rgb(var(--line)/0.12)] bg-[rgb(var(--surface-2))] px-2 py-0.5 text-[12px] text-[rgb(var(--fg-2))];
+  }
+
+  .tag-accent   { @apply border-[rgb(var(--accent)/0.3)] text-[rgb(var(--accent))] bg-transparent; }
+  .tag-positive { @apply border-[rgb(var(--positive)/0.3)] text-[rgb(var(--positive))] bg-transparent; }
+  .tag-negative { @apply border-[rgb(var(--negative)/0.3)] text-[rgb(var(--negative))] bg-transparent; }
+
+  /* --- Panels ---------------------------------------------------------- */
+  /* Only for things that genuinely float: overlays, the coach, tracker cards. */
+  .panel {
+    @apply rounded-xl border border-[rgb(var(--line)/0.14)] bg-[rgb(var(--surface-1))];
+  }
+
+  .panel-float {
+    @apply panel;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.06);
+  }
+
+  .dark .panel-float {
+    box-shadow: none;
+  }
+
+  .hairline { border-color: rgb(var(--line) / 0.12); }
+
+  .divide-hairline > * + * {
+    border-top: 1px solid rgb(var(--line) / 0.12);
+  }
+
+  /* --- Signature: the margin rule -------------------------------------- */
+  /* Sections open with a rule and a small ruled-paper number in the margin,
+     the way a marked exam script is annotated. Used for section numbering
+     and the pipeline stages, nowhere else. */
+  .margin-rule {
+    @apply relative border-t border-[rgb(var(--line)/0.14)] pt-4;
+  }
+
+  .margin-num {
+    @apply tnum inline-block text-[12px] leading-none text-[rgb(var(--fg-3))];
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  /* --- Model output ---------------------------------------------------- */
+  .prose-ai {
+    @apply text-[14px] leading-[22px] text-[rgb(var(--fg-2))];
+  }
+  .prose-ai strong { @apply font-medium text-[rgb(var(--fg))]; }
+  .prose-ai ul { @apply my-2 space-y-1 pl-5; list-style: disc; }
+  .prose-ai ol { @apply my-2 space-y-1 pl-5; list-style: decimal; }
+  .prose-ai p + p { @apply mt-3; }
+  .prose-ai code {
+    @apply rounded bg-[rgb(var(--surface-2))] px-1 py-0.5 text-[13px] text-[rgb(var(--fg))];
+    font-family: "JetBrains Mono", ui-monospace, monospace;
   }
 }
 
-@keyframes pulse-soft {
-  0%,
-  100% {
-    opacity: 0.75;
-    transform: scale(1);
+@layer utilities {
+  .scrollbar-slim { scrollbar-width: thin; scrollbar-color: rgb(var(--line) / 0.2) transparent; }
+  .scrollbar-slim::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scrollbar-slim::-webkit-scrollbar-track { background: transparent; }
+  .scrollbar-slim::-webkit-scrollbar-thumb { background: rgb(var(--line) / 0.18); border-radius: 99px; }
+
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+
+  /* Ruled paper, the one piece of material from the world. Used behind the
+     hero figure and the fit analysis only. */
+  .ruled {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent,
+      transparent 27px,
+      rgb(var(--line) / 0.07) 27px,
+      rgb(var(--line) / 0.07) 28px
+    );
   }
 
-  50% {
-    opacity: 1;
-    transform: scale(1.08);
+  .skeleton {
+    background: rgb(var(--surface-2));
+    border-radius: 6px;
   }
+
+  .text-balance { text-wrap: balance; }
+  .text-pretty { text-wrap: pretty; }
 }
 
-@keyframes light-sweep {
-  from {
-    transform: translateX(-4%) translateY(-2%);
-    opacity: 0.46;
-  }
-
-  to {
-    transform: translateX(5%) translateY(2%);
-    opacity: 0.78;
-  }
+/* Charts inherit the ramp rather than shipping their own greys. */
+.recharts-cartesian-axis-tick text,
+.recharts-polar-angle-axis-tick text {
+  fill: rgb(var(--fg-3));
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+}
+.recharts-cartesian-grid line,
+.recharts-polar-grid-angle line,
+.recharts-polar-grid-concentric path {
+  stroke: rgb(var(--line) / 0.12);
 }
 
-@keyframes grid-drift {
-  from {
-    background-position: 0 0;
-  }
-
-  to {
-    background-position: 72px 72px;
-  }
-}
-
-@keyframes panel-sheen {
-  0%,
-  42% {
-    transform: translateX(-120%);
-  }
-
-  62%,
-  100% {
-    transform: translateX(120%);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

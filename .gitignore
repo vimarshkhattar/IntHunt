@@ -7,3 +7,7 @@ frontend/node_modules/
 frontend/dist/
 .DS_Store
 frontend/.env
+backend/uploads/.resume_cache.json
+
+# Claude Code local tooling
+.claude/

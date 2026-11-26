@@ -1,53 +1,131 @@
-# Internship Hunter Agent
+# Internship Hunter
 
- Internship Hunter Agent is a full-stack career assistant built to make the internship search process faster, clearer, and more personalized for students. Instead of switching between resume files, job boards, and separate writing tools, students can upload a PDF resume, search real internship listings through the Adzuna API, and review opportunities from one focused dashboard. The app is designed as a practical MVP: simple enough to run locally, but complete enough to demonstrate real backend processing, external API integration, PDF parsing, responsive frontend design, and AI-powered career support.
+A resume-aware internship search for university students. Upload a PDF resume once, search live
+postings across ten countries, and get a fit score, a cover-letter draft and interview questions
+generated from your own projects — without leaving the app.
 
-The platform uses a FastAPI backend to extract resume text with PyMuPDF, store the active resume in memory, fetch internship results, and send structured prompts to the chatbots for match analysis and cover-letter generation. On the frontend, React, TypeScript, Tailwind CSS, and Vite power a dark dashboard experience with role search, job cards, resume tips, interview preparation, and focused coach sections. The goal is to help students understand which internships fit their skills, identify missing qualifications, improve their resume, and prepare stronger applications without hardcoding responses or storing private API keys in the codebase.
+Built as a full-stack project: a FastAPI backend that parses resumes and talks to the Adzuna and
+Groq APIs, and a React 19 frontend with its own design system.
+
+![Internship Hunter landing page](docs/screenshots/landing.png)
+
+---
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Screenshots](#screenshots)
+- [Two-tier matching](#two-tier-matching)
+- [Tech stack](#tech-stack)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [API reference](#api-reference)
+- [Project structure](#project-structure)
+- [Design system](#design-system)
+- [Testing](#testing)
+- [Known limitations](#known-limitations)
+
+---
+
+## What it does
+
+| | |
+|---|---|
+| **Search ten countries** | Live postings from the Adzuna API across the US, UK, Canada, Australia, India, Germany, France, Netherlands, New Zealand and Singapore, de-duplicated and ranked |
+| **Match estimates while you browse** | Every result is scored against your resume as it loads, by weighted keyword overlap computed in the browser — no API call, no wait |
+| **Full resume analysis** | Open a role for an AI fit score, the skills that already line up, the gaps, and the specific edits to make before applying |
+| **Cover letters from evidence** | Drafts are written from your parsed resume text, so they cite real projects. Copy, download or rewrite |
+| **Application tracker** | A drag-and-drop board: shortlisted → applied → interviewing → offer → closed, with notes and dates on every card |
+| **Two coaches** | One for resume wording, one for interview answers. Both read your uploaded resume before replying |
+| **Interview practice** | Generate questions from your own resume, then answer them against a timer with word-count feedback |
+
+---
 
 ## Screenshots
 
-### Dashboard
+### Find roles
+
+Live results with filters, sorting, and skill tags matched against your resume.
+
+![Internship search results](docs/screenshots/search.png)
+
+### Role detail
+
+Fit score, skill overlap, eligibility signals parsed from the posting, and a cover-letter draft.
+
+![Role detail panel](docs/screenshots/job-detail.png)
+
+### Overview
+
+Charts built from your own activity — fit scores per analysed role, recurring gaps, pipeline.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
-### Resume Tips Coach
+### Application tracker
 
-![Resume Tips Coach](docs/screenshots/resume-tips.png)
+![Application tracker board](docs/screenshots/tracker.png)
 
-### Interview Prep Coach
+### Resume
 
-![Interview Prep Coach](docs/screenshots/interview-prep.png)
+Detected skills grouped by area, recurring gaps across analysed roles, and the resume coach.
 
-## Tech Stack
+![Resume page](docs/screenshots/resume.png)
 
-- Frontend: React, TypeScript, Tailwind CSS, Vite
-- Backend: FastAPI
-- Matching and writing assistant: Groq API using `llama-3.3-70b-versatile`
-- Jobs: Adzuna API
-- PDF parsing: PyMuPDF
-- Storage: in-memory resume text for MVP
-- Authentication: Supabase Auth with email/password login
+### Interview
 
-## Project Structure
+![Interview preparation](docs/screenshots/interview.png)
 
-```text
-AI-Internship-Hunter/
-├── backend/
-│   ├── main.py
-│   ├── requirements.txt
-│   ├── .env.example
-│   └── uploads/
-└── frontend/
-    ├── .env.example
-    ├── package.json
-    ├── src/
-    │   ├── App.tsx
-    │   ├── main.tsx
-    │   └── index.css
-    └── vite.config.ts
-```
+### Dark theme
 
-## Backend Setup
+Light and dark are separately tuned palettes, not inversions of each other.
+
+![Dashboard in dark theme](docs/screenshots/dashboard-dark.png)
+
+---
+
+## Two-tier matching
+
+Scoring 50 search results with an LLM would mean 50 API calls per search. Matching runs in two
+tiers instead:
+
+**Tier 1 — Quick Match.** Your resume's skills are extracted once at upload against a fixed
+vocabulary of 80+ technical and business terms (`src/lib/skills.ts`). Each posting is then scored
+by weighted keyword overlap, with word-boundary matching so `intel` never matches `intelligent`.
+Runs in the browser in a few milliseconds at zero cost, and is shown on each card as an estimate.
+
+**Tier 2 — Full analysis.** The existing Groq call, run on demand from the role detail panel.
+Results are stored locally and feed the dashboard charts.
+
+A 50-result search therefore costs **one** API call, not fifty.
+
+> Adzuna truncates job descriptions at 500 characters, so some listings carry too little text to
+> estimate from. Those show no score rather than a fabricated one, and the results header says how
+> many were scored.
+
+---
+
+## Tech stack
+
+**Frontend** — React 19, TypeScript, Vite, Tailwind CSS, Radix UI primitives, Framer Motion,
+Recharts, dnd-kit, Lucide icons
+
+**Backend** — FastAPI, PyMuPDF (PDF parsing), httpx, OpenAI SDK pointed at Groq
+
+**Services** — Adzuna (job listings), Groq (analysis and writing), Supabase (authentication)
+
+---
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 20+
+- Python 3.11+
+- An [Adzuna API](https://developer.adzuna.com/) app ID and key — free
+- A [Groq API](https://console.groq.com/) key — free tier available
+- *(Optional)* A [Supabase](https://supabase.com/) project for authentication
+
+### Backend
 
 ```bash
 cd backend
@@ -57,27 +135,21 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Edit `backend/.env` and add your real API keys:
-
-```bash
-GROQ_API_KEY=your_groq_api_key_here
-ADZUNA_APP_ID=your_adzuna_app_id_here
-ADZUNA_APP_KEY=your_adzuna_app_key_here
-```
-
-Run the backend:
+Add your keys to `backend/.env`, then run:
 
 ```bash
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-FastAPI docs will be available at:
+Open `http://127.0.0.1:8000/` to confirm the keys are detected:
 
-```text
-http://127.0.0.1:8000/docs
+```json
+{ "status": "ok", "groq_configured": true, "adzuna_configured": true, "resume_loaded": false }
 ```
 
-## Frontend Setup
+Interactive API docs are at `http://127.0.0.1:8000/docs`.
+
+### Frontend
 
 ```bash
 cd frontend
@@ -86,47 +158,146 @@ cp .env.example .env
 npm run dev
 ```
 
-Edit `frontend/.env` and add your Supabase project URL and anon key:
+Open `http://127.0.0.1:5173`.
+
+---
+
+## Configuration
+
+### `backend/.env`
+
+| Variable | Required | Notes |
+|---|---|---|
+| `GROQ_API_KEY` | yes | From the Groq console |
+| `ADZUNA_APP_ID` | yes | From the Adzuna developer portal |
+| `ADZUNA_APP_KEY` | yes | |
+| `GROQ_MODEL` | no | Defaults to `openai/gpt-oss-120b`. Groq retires model IDs periodically — override here rather than editing code |
+
+### `frontend/.env`
+
+| Variable | Required | Notes |
+|---|---|---|
+| `VITE_SUPABASE_URL` | no | Leave blank to run in open mode |
+| `VITE_SUPABASE_ANON_KEY` | no | |
+| `VITE_API_BASE_URL` | no | Defaults to `http://127.0.0.1:8000` |
+
+**Open mode.** With both Supabase variables blank, every feature works without an account. When
+they are set, searching and browsing stay open to guests while resume upload, matching, cover
+letters and the coaches require a login.
+
+Any email address works for sign-up — a personal address is expected, since that is what most
+students apply from.
+
+To find the Supabase values: open your project, go to **Project Settings → API**, and copy
+`Project URL` and the `anon public` key.
+
+---
+
+## API reference
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/` | Health check; reports whether each API key is configured |
+| `GET` | `/resume-status` | Whether a resume is loaded, its filename and character count. `?include_text=true` also returns the parsed text, used for local skill detection |
+| `POST` | `/upload-resume` | Uploads and parses a PDF, 5 MB maximum |
+| `DELETE` | `/resume` | Clears the stored resume |
+| `GET` | `/search-jobs` | Searches Adzuna. Query params: `query`, `location`, `country`, `max_results` (10–100) |
+| `POST` | `/match-job` | Compares the stored resume against a job description |
+| `POST` | `/generate-cover-letter` | Generates a cover letter under 250 words |
+| `POST` | `/interview-questions` | Generates eight personalized practice questions |
+| `POST` | `/chat` | Answers questions about internships, resumes, applications and interviews |
+
+Example:
 
 ```bash
-VITE_SUPABASE_URL=your_supabase_project_url_here
-VITE_SUPABASE_ANON_KEY=your_supabase_anon_key_here
+curl "http://127.0.0.1:8000/search-jobs?query=data%20science&location=Toronto&country=ca&max_results=50"
 ```
 
-Open the frontend at:
+---
+
+## Project structure
 
 ```text
-http://127.0.0.1:5173
+Internship-Hunter-Agent/
+├── backend/
+│   ├── main.py                 # FastAPI app: parsing, Adzuna, Groq
+│   ├── requirements.txt
+│   └── uploads/                # Parsed resume cache (gitignored)
+├── docs/screenshots/
+└── frontend/
+    └── src/
+        ├── App.tsx             # Shell, hash router, lazy routes, providers
+        ├── index.css           # Design tokens for light and dark
+        ├── lib/
+        │   ├── api.ts          # Typed API client
+        │   ├── store.tsx       # App state and persistence
+        │   ├── skills.ts       # Skill vocabulary and Quick Match
+        │   ├── jobInsights.ts  # Eligibility and description parsing
+        │   ├── applications.ts # Tracker model
+        │   └── …               # motion, theme, toasts, types
+        ├── components/
+        │   ├── ui/             # Button, Layout, DataViz, Overlays, Skeleton
+        │   ├── charts/         # Recharts wrappers, lazy loaded
+        │   └── …               # Sidebar, TopBar, JobCard, JobDetail, AICoach
+        └── pages/              # landing, overview, roles, tracker,
+                                # resume, interview, playbook
 ```
 
-## Authentication Setup
+Routes are code-split, so the first load ships the shell rather than every page's dependencies.
+Recharts (~134 kB gzipped) loads only when there is data to chart.
 
-This project uses Supabase Auth for email/password sign up and log in. Create a Supabase project, then copy the project URL and anon public key into `frontend/.env`.
+---
 
-To find the keys in Supabase, open your project, go to `Project Settings -> API`, then copy `Project URL` and the `anon public` key. The frontend still renders a setup message if `VITE_SUPABASE_URL` or `VITE_SUPABASE_ANON_KEY` is missing. Email/password auth works without Google Cloud or GitHub OAuth setup.
+## Design system
 
-## MVP Flow
+The UI runs on semantic CSS variables defined once in `src/index.css` — `--bg`, `--surface-1/2/3`,
+three text roles (`--fg`, `--fg-2`, `--fg-3`), one accent, and two semantic colours. Tailwind maps
+them to utility classes, so no component hardcodes a colour.
 
-1. Upload a PDF resume.
-2. Search internships by role, location, and country, with up to 100 results per search.
-3. Review job cards returned from Adzuna.
-4. Click `Match This Job` to receive a structured resume match analysis.
-5. Click `Generate Cover Letter` to create a short professional cover letter.
-6. Use the Career Coach for internship search, resume, cover letter, and interview guidance.
+- **Warm neutral ramp** with a single ink-blue accent, reserved for the primary action, the current
+  selection, and the leading bar in a chart
+- **Light and dark are tuned separately.** All sixteen foreground/background pairs clear WCAG AA
+  (4.5:1) in both themes
+- **Type** — Instrument Sans for the interface, Newsreader for large headlines only, JetBrains Mono
+  for every figure, with tabular numerals
+- **Signature detail** — sections open with a hairline and a small mono number set in the margin,
+  the way a marked-up page is annotated
+- **Motion** — one easing curve, one entrance per view. No looping animation, no `transition-all`,
+  and `prefers-reduced-motion` is respected
 
-## API Endpoints
+Reusable primitives live in `src/components/ui`.
 
-- `POST /upload-resume`: Uploads and parses a PDF resume.
-- `GET /search-jobs?query=software&location=Toronto&country=ca&max_results=50`: Searches jobs through Adzuna by country and can return up to 100 results.
-- `POST /match-job`: Compares the uploaded resume with a job description using Groq.
-- `POST /generate-cover-letter`: Generates a cover letter under 250 words using Groq.
-- `POST /chat`: Answers student questions about internships, resumes, applications, and interview preparation.
+---
+
+## Testing
+
+Verified with Playwright across seven routes in light and dark at 1440px, plus 390px mobile:
+
+- 16/16 contrast pairs pass WCAG AA in both themes
+- Zero horizontal overflow at every breakpoint; exactly one `<h1>` per route
+- Keyboard navigation, visible focus rings, and 44px touch targets on coarse pointers
+- End-to-end: live search, role detail, tracker save and drag, resume upload and skill detection
+
+---
+
+## Known limitations
+
+- **One resume per server.** Parsed text is held in memory and cached to disk, which suits a
+  single-user local setup. Multi-user would need per-user storage keyed on the Supabase user ID.
+- **Backend endpoints are unauthenticated.** Supabase gates the UI only; the API itself is open to
+  anyone who can reach it. Verifying the Supabase JWT in a FastAPI dependency is the next step.
+- **No rate limiting.** Running the full analysis on many roles makes one Groq call each.
+- **Local persistence.** The tracker, match history, coach transcripts and saved interview answers
+  live in browser local storage, so they are per-device.
+- **Company logos are monograms.** Adzuna returns no logo URLs or company domains, so there is
+  nothing to look one up with.
+- **Eligibility signals are heuristics** over free-form posting text and are labelled as
+  auto-detected rather than authoritative.
+
+---
 
 ## Notes
 
-- API keys are read only from environment variables.
-- Email/password login is handled by Supabase Auth on the frontend.
-- Assistant responses are generated by the real Groq API and are not mocked.
-- Resume text is stored in memory, so it resets whenever the backend restarts.
-- Adzuna search supports multiple country endpoints: United States, United Kingdom, Canada, Australia, India, Germany, France, Netherlands, New Zealand, and Singapore.
-- Search uses the role text exactly as entered, so students can search broad or specific roles.
+API keys are read only from environment variables and are never bundled into the frontend. Model
+responses are generated live; nothing is mocked or hardcoded. Always read a posting yourself before
+applying.
