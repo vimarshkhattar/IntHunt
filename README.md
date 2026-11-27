@@ -1,13 +1,24 @@
 # IntHunt
 
+**[Live demo → inthunt-app.vercel.app](https://inthunt-app.vercel.app)**
+
 A resume-aware internship search for university students. Upload a PDF resume once, search live
 postings across ten countries, and get a fit score, a cover-letter draft and interview questions
 generated from your own projects — without leaving the app.
 
 Built as a full-stack project: a FastAPI backend that parses resumes and talks to the Adzuna and
-Groq APIs, and a React 19 frontend with its own design system.
+Groq APIs, and a React 19 frontend with its own design system. Both halves deploy to Vercel from
+this repository — the API runs as a Python serverless function.
+
+[![Deployed on Vercel](https://img.shields.io/badge/deployed-vercel-000?logo=vercel)](https://inthunt-app.vercel.app)
+![React 19](https://img.shields.io/badge/react-19-087ea4?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/typescript-5-3178c6?logo=typescript&logoColor=white)
+![FastAPI](https://img.shields.io/badge/fastapi-009688?logo=fastapi&logoColor=white)
 
 ![IntHunt landing page](docs/screenshots/landing.png)
+
+> Searching works without an account. Resume upload, fit scoring and the coaches need a free
+> sign-up, since they are tied to your own resume.
 
 ---
 
@@ -22,6 +33,7 @@ Groq APIs, and a React 19 frontend with its own design system.
 - [API reference](#api-reference)
 - [Project structure](#project-structure)
 - [Design system](#design-system)
+- [Deployment](#deployment)
 - [Testing](#testing)
 - [Known limitations](#known-limitations)
 
@@ -168,7 +180,8 @@ npm run dev
 Open `http://127.0.0.1:5173`.
 
 Both servers need to be running at once — the backend on `8000`, the frontend on `5173` — so
-use two terminal tabs.
+use two terminal tabs. In development the frontend calls `http://127.0.0.1:8000`; in a production
+build it calls `/api` on its own origin, so no extra configuration is needed either way.
 
 ---
 
@@ -205,22 +218,27 @@ To find the Supabase values: open your project, go to **Project Settings → API
 
 ## API reference
 
+Every endpoint is stateless. Nothing is stored between requests, so the four analysis endpoints
+take `resume_text` in the body.
+
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `GET` | `/` | Health check; reports whether each API key is configured |
-| `GET` | `/resume-status` | Whether a resume is loaded, its filename and character count. `?include_text=true` also returns the parsed text, used for local skill detection |
-| `POST` | `/upload-resume` | Uploads and parses a PDF, 5 MB maximum |
-| `DELETE` | `/resume` | Clears the stored resume |
-| `GET` | `/search-jobs` | Searches Adzuna. Query params: `query`, `location`, `country`, `max_results` (10–100) |
-| `POST` | `/match-job` | Compares the stored resume against a job description |
-| `POST` | `/generate-cover-letter` | Generates a cover letter under 250 words |
-| `POST` | `/interview-questions` | Generates eight personalized practice questions |
-| `POST` | `/chat` | Answers questions about internships, resumes, applications and interviews |
+| `GET` | `/search-jobs` | Searches Adzuna. Query params: `query`, `location`, `country`, `max_results` (10–100). Pages are fetched concurrently |
+| `POST` | `/upload-resume` | Parses a PDF and returns its text, 5 MB maximum. Nothing is written to disk |
+| `POST` | `/match-job` | Scores `resume_text` against a job description |
+| `POST` | `/generate-cover-letter` | Generates a cover letter under 250 words from `resume_text` |
+| `POST` | `/interview-questions` | Generates eight practice questions from `resume_text` |
+| `POST` | `/chat` | Answers questions about internships, resumes and interviews; `resume_text` is optional |
 
-Example:
+Deployed, the same routes live under `/api` — for example `/api/search-jobs`.
 
 ```bash
+# Local
 curl "http://127.0.0.1:8000/search-jobs?query=data%20science&location=Toronto&country=ca&max_results=50"
+
+# Deployed
+curl "https://inthunt-app.vercel.app/api/"
 ```
 
 ---
@@ -279,6 +297,33 @@ Reusable primitives live in `src/components/ui`.
 
 ---
 
+## Deployment
+
+The whole app runs on Vercel from this repository. `vercel.json` builds the React frontend to
+`frontend/dist` and registers `api/index.py` as a Python serverless function, so one deploy
+covers both halves and the frontend calls the API same-origin at `/api`.
+
+The API is stateless by design — see [Two-tier matching](#two-tier-matching) and the note on the
+resume below — which is what makes serverless viable.
+
+To deploy your own copy:
+
+1. Fork this repository and import it at [vercel.com/new](https://vercel.com/new)
+2. **Root Directory must stay `./`.** There is no `package.json` at the repo root, so Vercel will
+   suggest `frontend` — accepting that makes it ignore `vercel.json`, `api/` and `requirements.txt`,
+   and you get a frontend with no backend
+3. Set **Application Preset** to `Other`
+4. Leave Build and Output Settings empty; `vercel.json` supplies them
+5. Add the environment variables from the [Configuration](#configuration) table
+6. Deploy, then add your deployment URL to Supabase under
+   **Authentication → URL Configuration** as both Site URL and a Redirect URL
+
+Check `https://your-deployment.vercel.app/api/` afterwards. It should return the health JSON with
+both keys reported as configured.
+
+`ALLOWED_ORIGINS` is not needed on Vercel: the frontend and API share an origin, so no CORS
+preflight happens. It only matters if you host the backend separately.
+
 ## Testing
 
 Verified with Playwright across seven routes in light and dark at 1440px, plus 390px mobile:
@@ -292,10 +337,12 @@ Verified with Playwright across seven routes in light and dark at 1440px, plus 3
 
 ## Known limitations
 
-- **One resume per server.** Parsed text is held in memory and cached to disk, which suits a
-  single-user local setup. Multi-user would need per-user storage keyed on the Supabase user ID.
+- **The resume lives in your browser.** Upload parses the PDF and returns the text; the API stores
+  nothing. That keeps it stateless and multi-user safe, but the resume is per-device and is sent
+  with each request that needs it.
 - **Backend endpoints are unauthenticated.** Supabase gates the UI only; the API itself is open to
-  anyone who can reach it. Verifying the Supabase JWT in a FastAPI dependency is the next step.
+  anyone who can reach it, which on a public deployment means anyone can spend your Groq quota.
+  Verifying the Supabase JWT in a FastAPI dependency is the next step.
 - **No rate limiting.** Running the full analysis on many roles makes one Groq call each.
 - **Local persistence.** The tracker, match history, coach transcripts and saved interview answers
   live in browser local storage, so they are per-device.
